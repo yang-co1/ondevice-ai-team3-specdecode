@@ -1,0 +1,29 @@
+{
+  "date_utc": "2026-12-13T09:46:13+00:00",
+  "vast": {
+    "container_label": "C.65611550",
+    "container_id": "65611550",
+    "public_ip": "162.210.22.189"
+  },
+  "gpu": "NVIDIA L4, 23034 MiB, 595.91.07, 95.04.65.00.13, 4, 16, 72.00 W, 2040 MHz, 6251 MHz",
+  "cpu": "CPU(s): 128\nModel name: AMD EPYC 7702 64-Core Processor\nThread(s) per core: 2\nCore(s) per socket: 64\nSocket(s): 1\nCPU(s) scaling MHz: 71%",
+  "cpu_visible_to_container": 128,
+  "cpu_affinity": 128,
+  "ram": "total        used        free      shared  buff/cache   available\nMem:             125          11          32           0          81         114",
+  "disk": "overlay         100G   27G   74G  27% /",
+  "os": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "python": "3.12.16",
+  "torch": "2.14.1+cu130",
+  "torch_cuda": "13.0",
+  "cudnn": 92400,
+  "transformers": "5.18.0",
+  "cuda_available": true,
+  "gpu_name": "NVIDIA L4",
+  "gpu_mem_gib": 22.04,
+  "sm_count": 58,
+  "capability": "8.9",
+  "bf16_supported": true,
+  "effective_bandwidth_GBps": 231.3,
+  "pcie_h2d_GBps": 23.63,
+  "other_gpu_processes": "3172, 698 MiB"
+}

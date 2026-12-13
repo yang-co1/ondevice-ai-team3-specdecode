@@ -1,0 +1,14 @@
+{"ctx_en": {"T_t(1) ms": 24.7832250315696, "c[Qwen3-0.6B]": 0.7165061109949771}, "ctx_ko": {"T_t(1) ms": 23.790440056473017, "c[Qwen3-0.6B]": 0.7526235926655965}}
+[1/12] en→ko#871 vanilla 41.3→41.3 tok/s load 1 swapins 0 0.2 min, 남은 ~2 min
+[2/12] en→ko#992 vanilla 41.6→41.4 tok/s load 1 swapins 0 0.7 min, 남은 ~3 min
+[3/12] en→ko#338 vanilla 41.4→41.5 tok/s load 1 swapins 0 1.1 min, 남은 ~3 min
+[4/12] en→ko#534 vanilla 41.2→41.6 tok/s load 1 swapins 0 1.3 min, 남은 ~3 min
+[5/12] en→ko#684 vanilla 41.4→41.6 tok/s load 1 swapins 0 1.7 min, 남은 ~2 min
+[6/12] en→ko#640 vanilla 40.8→41.5 tok/s load 1 swapins 0 1.9 min, 남은 ~2 min
+[7/12] en→ko#803 vanilla 41.2→41.3 tok/s load 1 swapins 0 2.2 min, 남은 ~2 min
+[8/12] en→ko#195 vanilla 41.3→41.7 tok/s load 1 swapins 0 2.4 min, 남은 ~1 min
+[9/12] en→ko#617 vanilla 41.7→40.7 tok/s load 1 swapins 0 2.5 min, 남은 ~1 min
+[10/12] en→ko#991 vanilla 41.1→41.4 tok/s load 1 swapins 1 3.0 min, 남은 ~1 min
+[11/12] en→ko#188 vanilla 41.3→41.2 tok/s load 1 swapins 0 3.3 min, 남은 ~0 min
+[12/12] en→ko#101 vanilla 41.3→41.6 tok/s load 1 swapins 0 3.7 min, 남은 ~0 min
+{"ctx_en": {"T_t(1) ms": 24.02544394135475, "c[Qwen3-0.6B]": 0.7442179213465812}, "ctx_ko": {"T_t(1) ms": 23.985359584912658, "c[Qwen3-0.6B]": 0.7490794930726278}}

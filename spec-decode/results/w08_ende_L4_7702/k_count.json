@@ -1,0 +1,33 @@
+{
+  "ctx": "ctx_en",
+  "ctx_len": 54,
+  "models": {
+    "Qwen3-8B": {
+      "layers": 36,
+      "hidden": 4096,
+      "launches": [
+        2038,
+        2038,
+        2038
+      ]
+    },
+    "Qwen3-0.6B": {
+      "layers": 28,
+      "hidden": 1024,
+      "launches": [
+        1590,
+        1590,
+        1590
+      ]
+    },
+    "Qwen3-1.7B": {
+      "layers": 28,
+      "hidden": 2048,
+      "launches": [
+        1590,
+        1590,
+        1590
+      ]
+    }
+  }
+}
