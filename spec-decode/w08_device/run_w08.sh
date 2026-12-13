@@ -8,6 +8,8 @@
 # 기기 이름은 자동으로 정한다 (예: 4090_7950X). 바꾸려면 DEVICE=4090_7950X bash run_w08.sh prep
 # 중간에 끊겨도 같은 명령을 다시 실행하면 끝난 부분은 건너뛴다.
 #
+# 번역 방향: DIR=en-de bash run_w08.sh prep/measure → 곡선 확인용 추가 실험 (α 가 높은 방향, W04 M5 Pro 1.7B 0.83).
+#   결과 폴더 w08_ende_<기기> 로 따로 둔다 (en→ko 결과·예측과 섞이지 않게). 기본 DIR=en-ko 는 이전과 똑같이 동작
 # 0.6B 를 짧게만 재려면 G06="1 2 4" bash run_w08.sh measure (W07 에서 같은 기기를 잰 경우). 기본은 둘 다 γ 1~8
 # 고정: 교수 Qwen3-8B / 조교 Qwen3-0.6B·Qwen3-1.7B, bf16, en→ko, W04·W05와 같은 12문장, greedy, max_new 256, batch 1, eager,
 #       torch 2.14.1, transformers 5.18.0, 코드 = W04 브랜치(w04-mps-measurements) + W05 CUDA 패치 (측정 로직 동일)
@@ -23,6 +25,10 @@ T0=$(date +%s)
 DRAFTS="Qwen3-0.6B Qwen3-1.7B"
 G06=${G06-"1 2 3 4 5 6 7 8"}   # G06="" 이면 0.6B SD 를 건너뜀 (W07 에서 같은 기기를 잰 경우)
 G17=${G17:-"1 2 3 4 5 6 7 8"}
+DIR=${DIR:-en-ko}   # 번역 방향: en-ko (본 실험) 또는 en-de (α 를 올려 곡선을 보는 추가 실험)
+case "$DIR" in en-ko|en-de) ;; *) echo "❌ DIR 는 en-ko 또는 en-de 만 됩니다 (지금: $DIR)"; exit 1;; esac
+DT=${DIR/-/}                                   # enko / ende (파일 이름용)
+if [ "$DIR" = en-ko ]; then SUB=""; else SUB="${DT}_"; fi   # en-ko 는 이전과 같은 폴더 이름
 quiet() { grep --line-buffered -v "Loading weights\|USDT" || true; }   # pipefail 에서 걸러진 줄이 없어도 멈추지 않게
 step() { echo; echo "=================== [$1] $2  ($(date '+%H:%M:%S'), 시작 후 $(( ($(date +%s) - T0) / 60 ))분)"; }
 
@@ -53,9 +59,9 @@ EOF
 )
   fi
 fi
-OUT_REL=results/w08_$DEVICE
+OUT_REL=results/w08_${SUB}$DEVICE
 OUT=$SDDIR/$OUT_REL
-echo "기기 이름: $DEVICE   결과 폴더: $OUT"
+echo "기기 이름: $DEVICE   번역 방향: $DIR   결과 폴더: $OUT"
 
 # ───────────────────────────────────────────── ① prep
 if [ "$PHASE" = prep ]; then
@@ -127,7 +133,7 @@ EOF
   [ -f "$OUT/k_count.json" ] || SD_DEVICE=cuda $PY "$HERE/k_count.py" "$OUT" Qwen3-8B $DRAFTS 2>&1 | quiet | tee "$OUT/k_count.log"
 
   step 9 "예측 기록 (실측 전, 조교 2종 × v1·v2)"
-  if [ -f "$OUT/prediction.json" ]; then cat "$OUT/prediction.md"; else DEVICE=$DEVICE $PY "$HERE/predict.py" "$OUT"; fi
+  if [ -f "$OUT/prediction.json" ]; then cat "$OUT/prediction.md"; else DIR=$DIR DEVICE=$DEVICE $PY "$HERE/predict.py" "$OUT"; fi
   sha256sum "$OUT/prediction.json" | tee "$OUT/prediction.sha256"
 
   echo
@@ -153,9 +159,9 @@ for D in Qwen3-1.7B Qwen3-0.6B; do   # 주력인 1.7B 먼저 (시간이 모자�
   if [ "$D" = Qwen3-0.6B ]; then GS=$G06; else GS=$G17; fi
   [ -n "${GS// /}" ] || { echo "조교 $D: γ 목록이 비어 있어 건너뜀"; continue; }   # 빈 --cfg 는 lang.py 기본 설정으로 돌아가므로 막는다
   CFG=$(for g in $GS; do printf "%s:%s:0 " "$D" "$g"; done)
-  step $n "실제 SD: en→ko, 조교 $D, γ $GS, 블록마다 vanilla 앞뒤 (드리프트 10% 초과 블록은 끝에서 다시)"
-  SD_DEVICE=cuda $PY lang.py online --out "$OUT_REL" --n-online 12 --tag "w08_enko_$D" --drafts "models/$D" --dirs en-ko \
-    --cfg $CFG 2>&1 | quiet | tee -a "$OUT/online_w08_enko_$D.log"
+  step $n "실제 SD: ${DIR/-/→}, 조교 $D, γ $GS, 블록마다 vanilla 앞뒤 (드리프트 10% 초과 블록은 끝에서 다시)"
+  SD_DEVICE=cuda $PY lang.py online --out "$OUT_REL" --n-online 12 --tag "w08_${DT}_$D" --drafts "models/$D" --dirs "$DIR" \
+    --cfg $CFG 2>&1 | quiet | tee -a "$OUT/online_w08_${DT}_$D.log"
   n=$((n + 1))
 done
 nvidia-smi -q -d PERFORMANCE,TEMPERATURE,CLOCK > "$OUT/gpu_state_after.txt" || true   # 발열로 클럭이 떨어졌는지
@@ -164,11 +170,11 @@ step 13 "진단 (SD 끝난 뒤 따로): 커널 수 K, GPU 계산 비율 (교수�
 [ -f "$OUT/diag_k.json" ] || SD_DEVICE=cuda $PY "$HERE/diag_k.py" "$OUT" 2>&1 | quiet | tee "$OUT/diag_k.log"
 
 step 14 "요약: 예측 vs 실측 (조교 2종, 위치별 승인률)"
-$PY "$HERE/summarize_w08.py" "$OUT" | tee "$OUT/summary_w08.md"
+DIR=$DIR $PY "$HERE/summarize_w08.py" "$OUT" | tee "$OUT/summary_w08.md"
 
 step 끝 "결과 묶기"
-TAR="$HOME/result_w08_${DEVICE}_$(date +%m%d_%H%M).tar.gz"
-tar czf "$TAR" --exclude gen.jsonl -C "$SDDIR/results" "w08_$DEVICE"
+TAR="$HOME/result_w08_${SUB}${DEVICE}_$(date +%m%d_%H%M).tar.gz"
+tar czf "$TAR" --exclude gen.jsonl -C "$SDDIR/results" "w08_${SUB}$DEVICE"
 echo "결과 파일: $TAR"
 echo "내 컴퓨터 터미널에서 받기:  scp -P <포트> root@<주소>:$TAR ."
 echo "받은 뒤 vast.ai 콘솔에서 Stop 이 아니라 Delete 를 눌러야 디스크 요금이 멈춥니다."

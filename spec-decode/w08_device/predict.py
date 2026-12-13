@@ -5,6 +5,8 @@
 #   α: 조교별 고정값. W04 M5 Pro en→ko 같은 12문장 greedy 실측 평균
 #        0.6B 0.615 (W04·W05 γ2 ≈ 0.605, γ4 ≈ 0.625, W07 과 같은 값)
 #        1.7B 0.740 (W04 online_w04_enko.csv: γ2 0.735, γ4 0.745)
+#      en→de (DIR=en-de, 곡선 확인용 추가 실험): W04 M5 Pro online_w04_ende.csv 같은 12문장
+#        0.6B 0.745 (γ3 0.739, γ6 0.750), 1.7B 0.830 (γ3 0.828, γ6 0.831)
 #      α 는 모델·데이터가 정하는 값이라 기기와 무관하다 (W07 CUDA 5대 실측 0.619~0.627). 바꾸려면 ALPHA_06 / ALPHA_17, 이유를 노션에
 #
 #   T_step ≈ max(K × d, B ÷ BW)
@@ -27,11 +29,16 @@ from pathlib import Path
 
 TARGET = "Qwen3-8B"
 DRAFTS = os.environ.get("DRAFTS", "Qwen3-0.6B Qwen3-1.7B").split()
-ALPHAS = {"Qwen3-0.6B": float(os.environ.get("ALPHA_06", 0.615)), "Qwen3-1.7B": float(os.environ.get("ALPHA_17", 0.740))}
+DIR = os.environ.get("DIR", "en-ko")
+ALPHA_FIXED = {"en-ko": {"Qwen3-0.6B": 0.615, "Qwen3-1.7B": 0.740}, "en-de": {"Qwen3-0.6B": 0.745, "Qwen3-1.7B": 0.830}}
+if DIR not in ALPHA_FIXED:
+    sys.exit(f"❌ DIR={DIR} 의 고정 α 가 없습니다 (en-ko, en-de 만)")
+ALPHAS = {"Qwen3-0.6B": float(os.environ.get("ALPHA_06", ALPHA_FIXED[DIR]["Qwen3-0.6B"])),
+          "Qwen3-1.7B": float(os.environ.get("ALPHA_17", ALPHA_FIXED[DIR]["Qwen3-1.7B"]))}
 K_KNOWN = {"Qwen3-8B": 2038, "Qwen3-0.6B": 1590}  # W05·W07 CUDA 실측 (같은 torch·transformers)
 D_SCALE, BW_EFF = 2.16, 0.870  # v2 보정 상수 (고정. 환경변수로 못 바꾼다)
 GAMMAS = range(1, 9)
-CTX = "ctx_en"  # en→ko 는 영어 원문 문맥
+CTX = "ctx_en"  # en→ko·en→de 모두 영어 원문 문맥 (c·r 은 기기·모델 값)
 
 
 def t_step(K, d_us, B, bw, d_scale=1.0, bw_eff=1.0):
@@ -97,14 +104,14 @@ def main():
     rec = dict(
         created_utc=now.isoformat(timespec="seconds"),
         created_kst=(now + timedelta(hours=9)).strftime("%Y-%m-%d %H:%M KST"),
-        device=os.environ.get("DEVICE", ""), gpu=env.get("gpu_name"), cpu=next((l.split(":", 1)[1].strip() for l in env.get("cpu", "").splitlines() if l.startswith("Model name")), ""),
+        device=os.environ.get("DEVICE", ""), dir=DIR, gpu=env.get("gpu_name"), cpu=next((l.split(":", 1)[1].strip() for l in env.get("cpu", "").splitlines() if l.startswith("Model name")), ""),
         inputs=dict(BW_GBps=bw, d_us=d_us, r_ctx=CTX, r=r, r_drift=rj["target_again_drift"], B_target_bytes=b_t, K=K,
                     K_source="k_count.json" if kc else "W05·W07 상수", K_warn=k_warn, alpha=ALPHAS, v2_D_SCALE=D_SCALE, v2_BW_EFF=BW_EFF),
         predictions=preds)
     body = json.dumps(rec, indent=2, ensure_ascii=False)
     sha = hashlib.sha256(body.encode()).hexdigest()
 
-    L = [f"# W08 예측 · {rec['device'] or rec['gpu']}  ({rec['created_kst']})", "",
+    L = [f"# W08 예측 · {rec['device'] or rec['gpu']} · {DIR.replace('-', '→')}  ({rec['created_kst']})", "",
          f"sha256(prediction.json) = `{sha[:16]}`  — 실측 뒤 이 값이 그대로면 예측을 고치지 않았다는 뜻", "",
          "## 기기 값 (실측 전 미니 측정)", "",
          "| BW (GB/s) | d (µs) | r(2) | r(5) | r(9) | B 교수 8B (GB) | K 교수 8B |", "|---:|---:|---:|---:|---:|---:|---:|",

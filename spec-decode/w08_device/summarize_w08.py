@@ -9,12 +9,14 @@
 #   거절 없이 n < γ 면 EOS 로 끝난 라운드 → 1..n 만 센다
 import csv
 import json
+import os
 import random
 import statistics
 import sys
 from pathlib import Path
 
 GAMMAS = range(1, 9)
+PAIR = ("en", "ko")  # main() 에서 DIR 로 바꾼다
 
 
 def boot(xs, n=5000, seed=0):
@@ -36,7 +38,7 @@ def best_attempts(keys):
 
 
 def measured(csv_path):
-    rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8")) if (r["src"], r["tgt"]) == ("en", "ko")]
+    rows = [r for r in csv.DictReader(open(csv_path, encoding="utf-8")) if (r["src"], r["tgt"]) == PAIR]
     best = best_attempts({(r["sid"], int(r["attempt"])) for r in rows})
     conds, drifts = {}, []
     blocks = {}
@@ -65,7 +67,7 @@ def measured(csv_path):
 def positions(jsonl_path):
     """γ → [i번째 위치 수락 비율 (i = 1..γ)], 그리고 γ → 위치마다 도달 횟수"""
     rows = [json.loads(l) for l in open(jsonl_path, encoding="utf-8")]
-    rows = [r for r in rows if (r["src"], r["tgt"]) == ("en", "ko") and not r["draft"].startswith("vanilla")]
+    rows = [r for r in rows if (r["src"], r["tgt"]) == PAIR and not r["draft"].startswith("vanilla")]
     best = best_attempts({(r["sid"], r["attempt"]) for r in rows})
     res = {}
     for r in rows:
@@ -87,9 +89,13 @@ def main():
     costs = load_json(out / "costs_clean.json")
     diag = load_json(out / "diag_k.json")
     env = load_json(out / "env_card.json") or {}
+    global PAIR
+    dr = os.environ.get("DIR") or (pred or {}).get("dir") or "en-ko"
+    PAIR = tuple(dr.split("-"))
+    DT, ARW = dr.replace("-", ""), dr.replace("-", "→")
     preds = pred["predictions"] if pred else {}
-    drafts = list(preds) or sorted({p.stem.split("w08_enko_")[-1] for p in out.glob("online_w08_enko_*.csv")})
-    print(f"# W08 결과 · {pred.get('device') if pred else out.name}\n")
+    drafts = list(preds) or sorted({p.stem.split(f"w08_{DT}_")[-1] for p in out.glob(f"online_w08_{DT}_*.csv")})
+    print(f"# W08 결과 · {pred.get('device') if pred else out.name} · {ARW}\n")
     if pred:
         print(f"GPU {pred.get('gpu')} · CPU {pred.get('cpu')} · 예측 작성 {pred['created_kst']} · α 고정 {pred['inputs']['alpha']}\n")
 
@@ -117,13 +123,13 @@ def main():
 
     overview = []
     for d in drafts:
-        f = out / f"online_w08_enko_{d}.csv"
+        f = out / f"online_w08_{DT}_{d}.csv"
         if not f.exists():
             print(f"## 조교 {d}: SD 결과 없음\n")
             continue
         conds, drifts, n_redo, n_sent = measured(f)
         PV = [(t, preds[d][t]) for t in ("v1", "v2")] if d in preds else []
-        print(f"## 조교 {d} · SD (en→ko, 문장 {n_sent}개, 다시 잰 블록 {n_redo}개, vanilla 앞뒤 차이 최대 {max(drifts) * 100:.1f}%)\n")
+        print(f"## 조교 {d} · SD ({ARW}, 문장 {n_sent}개, 다시 잰 블록 {n_redo}개, vanilla 앞뒤 차이 최대 {max(drifts) * 100:.1f}%)\n")
         print("| γ | " + "".join(f"{t} 예측 S | {t} 오차 | " for t, _ in PV) + "실측 S [95% CI] | 식 모양 (실측 τ·c·r) | α | τ | SD=vanilla 출력 |")
         print("|---:|" + "---:|---:|" * len(PV) + "---:|---:|---:|---:|---:|")
         best_m, smax_m, alphas = None, -1, []
@@ -145,6 +151,11 @@ def main():
                 best_m, smax_m = g, sp
         dm1, dm11 = ("켜기" if smax_m > 1 else "끄기"), ("켜기" if smax_m > 1.1 else "끄기")
         print(f"\n실측: 가장 좋은 γ = {best_m}, 최고 S = {smax_m:.3f} → {dm1} (S > 1) / {dm11} (S > 1.1)\n")
+        sps = {g: statistics.fmean(conds[g]["sp"]) for g in conds}
+        if 1 in sps and best_m != min(sps) and best_m != max(sps):
+            print(f"곡선 모양: γ1 {sps[1]:.3f} → γ{best_m} {smax_m:.3f} ({(smax_m / sps[1] - 1) * 100:+.1f}%) → γ{max(sps)} {sps[max(sps)]:.3f} — 올라갔다 내려감\n")
+        else:
+            print(f"곡선 모양: 가장 좋은 γ 가 양 끝(γ{best_m}) — 올라갔다 내려가는 모양 아님\n")
         if PV:
             print("| 식 | 비교 | 예측 | 실측 | 일치 |\n|---|---|---|---|---|")
             for tag, pp in PV:
@@ -153,7 +164,7 @@ def main():
                 print(f"| {tag} | 가장 좋은 γ | {pp['best_gamma']} | {best_m} | {'✅' if pp['best_gamma'] == best_m else '❌'} |")
                 print(f"| {tag} | 최고 S | {pp['S_max']:.3f} | {smax_m:.3f} | {(pp['S_max'] / smax_m - 1) * 100:+.1f}% |")
             print()
-        pj = out / f"online_out_w08_enko_{d}.jsonl"
+        pj = out / f"online_out_w08_{DT}_{d}.jsonl"
         if pj.exists():
             pos = positions(pj)
             gmax = max(pos)
